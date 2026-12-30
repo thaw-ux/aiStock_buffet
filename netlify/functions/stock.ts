@@ -45,7 +45,9 @@ interface RawAnnualEntry {
   operatingCashFlow: number | null;
   capex: number | null;
   freeCashFlow: number | null;
+  stockBasedCompensation: number | null;
   totalAssets: number | null;
+  totalLiabilities: number | null;
   totalDebt: number | null;
   cashAndEquiv: number | null;
   stockholdersEquity: number | null;
@@ -189,7 +191,9 @@ export default async function handler(req: Request, _context: Context): Promise<
         operatingCashFlow: null,
         capex: null,
         freeCashFlow: null,
+        stockBasedCompensation: null,
         totalAssets: null,
+        totalLiabilities: null,
         totalDebt: null,
         cashAndEquiv: null,
         stockholdersEquity: null,
@@ -208,7 +212,8 @@ export default async function handler(req: Request, _context: Context): Promise<
       const entry = upsertYear(yearStr);
       const rev = num(row.revenue);
       const earn = num(row.earnings);
-      if (rev !== null) entry.revenue = rev;
+      // Guard against Yahoo returning 0 revenue for recent IPOs (e.g. CRCL 2024)
+      if (rev !== null && rev > 0) entry.revenue = rev;
       if (earn !== null) entry.netIncome = earn;
     }
 
@@ -238,7 +243,9 @@ export default async function handler(req: Request, _context: Context): Promise<
         const fcf =
           num(row.freeCashFlow) ??
           (ocf !== null && capex !== null ? ocf - Math.abs(capex) : null);
+        const sbc = num(row.stockBasedCompensation);
         const assets = num(row.totalAssets);
+        const liabilities = num(row.totalLiabilitiesNetMinorityInterest);
         const debt = num(row.totalDebt);
         const cash =
           num(row.cashCashEquivalentsAndShortTermInvestments) ??
@@ -254,7 +261,9 @@ export default async function handler(req: Request, _context: Context): Promise<
         if (ocf !== null) entry.operatingCashFlow = ocf;
         if (capex !== null) entry.capex = Math.abs(capex);
         if (fcf !== null) entry.freeCashFlow = fcf;
+        if (sbc !== null) entry.stockBasedCompensation = Math.abs(sbc);
         if (assets !== null) entry.totalAssets = assets;
+        if (liabilities !== null) entry.totalLiabilities = liabilities;
         if (debt !== null) entry.totalDebt = debt;
         if (cash !== null) entry.cashAndEquiv = cash;
         if (equity !== null) entry.stockholdersEquity = equity;
@@ -336,6 +345,11 @@ export default async function handler(req: Request, _context: Context): Promise<
     const finFcf = toUsd(num(finMod.freeCashflow));
     const freeCashFlow = latestAnnualFcf ?? finFcf;
     const capexLatest = latestRaw ? toUsd(latestRaw.capex) : null;
+    const stockBasedCompensation = latestRaw ? toUsd(latestRaw.stockBasedCompensation) : null;
+    const sbcAdjustedFcf =
+      freeCashFlow !== null && stockBasedCompensation !== null
+        ? freeCashFlow - stockBasedCompensation
+        : freeCashFlow;
 
     const operatingCashFlow =
       toUsd(num(finMod.operatingCashflow)) ??
@@ -358,9 +372,18 @@ export default async function handler(req: Request, _context: Context): Promise<
     const latestAssetsRaw = allSortedDesc.find((e) => e.totalAssets !== null)?.totalAssets ?? null;
     const totalAssets = toUsd(latestAssetsRaw);
 
+    const latestLiabRaw =
+      allSortedDesc.find((e) => e.totalLiabilities !== null)?.totalLiabilities ?? null;
+    const totalLiabilities = toUsd(latestLiabRaw);
+
     const debtToAssetPct =
       totalDebt !== null && totalAssets !== null && totalAssets > 0
         ? (totalDebt / totalAssets) * 100
+        : null;
+
+    const liabilitiesToAssetPct =
+      totalLiabilities !== null && totalAssets !== null && totalAssets > 0
+        ? (totalLiabilities / totalAssets) * 100
         : null;
 
     const newsItems: any[] =
@@ -425,12 +448,17 @@ export default async function handler(req: Request, _context: Context): Promise<
         freeCashFlow,
         freeCashFlow3YAvg,
         capexLatest,
+        stockBasedCompensation,
+        sbcAdjustedFcf,
         netIncomeTtm,
         operatingCashFlow,
         totalCash,
         totalDebt,
         totalAssets,
+        totalLiabilities,
         debtToAssetPct: debtToAssetPct !== null ? Number(debtToAssetPct.toFixed(1)) : null,
+        liabilitiesToAssetPct:
+          liabilitiesToAssetPct !== null ? Number(liabilitiesToAssetPct.toFixed(1)) : null,
         peRatio: num(detailMod.trailingPE),
         forwardPe: num(detailMod.forwardPE),
         dividendYieldPct: divYield !== null ? Number((divYield * 100).toFixed(2)) : null,

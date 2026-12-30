@@ -177,14 +177,34 @@ export function calculateValuation(
       ? gm >= 40
       : false;
 
-  const cashPassed = fcf !== null && fcf > 0;
+  const sbc = financials.stockBasedCompensation ?? 0;
+  const sbcAdjustedFcf = financials.sbcAdjustedFcf ?? fcf;
+  const sbcDistortedFcf =
+    fcf !== null && fcf > 0 && sbc > 0 && sbcAdjustedFcf !== null && sbcAdjustedFcf <= 0;
+
+  const latestAnnual = financials.annual[financials.annual.length - 1];
+  const latestAnnualLoss = latestAnnual !== undefined && latestAnnual.netIncome < 0;
+
+  // Deposit-taking banks, insurers, stablecoin issuers (e.g. JPM, CRCL) hold customer funds
+  // so Total Liabilities/Assets >= 80% while Corporate Debt looks tiny (0%) — FCF DCF is invalid!
+  const isDepositFinancial =
+    stock.meta.sector === 'Financial Services' &&
+    financials.liabilitiesToAssetPct !== null &&
+    financials.liabilitiesToAssetPct >= 80;
+
+  const cashPassed = fcf !== null && fcf > 0 && !sbcDistortedFcf;
 
   const debtToAsset = financials.debtToAssetPct;
-  const debtSafe = debtToAsset !== null ? debtToAsset < 50 : true;
+  const debtSafe = !isDepositFinancial && (debtToAsset !== null ? debtToAsset < 50 : true);
   const mosSafe = currentMarginOfSafetyPct !== null && currentMarginOfSafetyPct >= mosPct;
-  // Do NOT allow RISK to pass if FCF is negative/missing in default FCF mode or DCF is unavailable
+  // Do NOT allow RISK to pass if FCF is negative/SBC-distorted or deposit-taking financial institution
   const fcfInvalidForRisk = params.dcfBasisMode === 'fcf' && !cashPassed;
-  const riskPassed = debtSafe && mosSafe && !fcfInvalidForRisk && basis !== 'UNAVAILABLE';
+  const riskPassed =
+    debtSafe &&
+    mosSafe &&
+    !fcfInvalidForRisk &&
+    !isDepositFinancial &&
+    basis !== 'UNAVAILABLE';
 
   const checklist: ChecklistItem[] = [
     {
@@ -209,33 +229,55 @@ export function calculateValuation(
     {
       key: 'CASH',
       label: 'CASH',
-      shortValue: `FCF ${formatUsdCompact(fcf)}`,
+      shortValue: sbcDistortedFcf
+        ? `FCF−SBC ${formatUsdCompact(sbcAdjustedFcf)}`
+        : `FCF ${formatUsdCompact(fcf)}`,
       passed: cashPassed,
-      detail: cashPassed
+      detail: sbcDistortedFcf
+        ? `FCF ${formatUsdCompact(fcf)} แต่มีค่าตอบแทนหุ้น SBC สูงถึง ${formatUsdCompact(
+            sbc
+          )} (หัก SBC แล้วติดลบ ${formatUsdCompact(sbcAdjustedFcf)})`
+        : cashPassed
         ? `สร้างเงินสดอิสระเป็นบวก ${formatUsdCompact(fcf)}/ปี`
         : 'เงินสดอิสระติดลบหรือไม่มีข้อมูล',
     },
     {
       key: 'RISK',
       label: 'RISK',
-      shortValue: fcfInvalidForRisk
+      shortValue: isDepositFinancial
+        ? `หนี้สินรวม ${formatPercent(financials.liabilitiesToAssetPct)}`
+        : sbcDistortedFcf
+        ? 'SBC สูงกว่า FCF'
+        : fcfInvalidForRisk
         ? 'FCF ติดลบ (ใช้ไม่ได้)'
         : debtToAsset !== null
         ? `หนี้ ${formatPercent(debtToAsset)}`
         : `MoS ${formatPercent(currentMarginOfSafetyPct)}`,
       passed: riskPassed,
       detail: [
-        fcfInvalidForRisk ? 'กระแสเงินสดอิสระ (FCF) ติดลบ ไม่สามารถยึด MoS จาก DCF ได้' : null,
-        debtToAsset !== null
+        isDepositFinancial
+          ? `กลุ่มการเงินที่ถือเงินฝาก/เงินสำรองลูกค้า (หนี้สินรวม ${formatPercent(
+              financials.liabilitiesToAssetPct
+            )} ของสินทรัพย์) ไม่เหมาะใช้สูตร FCF DCF แบบบริษัททั่วไป`
+          : null,
+        sbcDistortedFcf
+          ? `FCF ถูกดันด้วย SBC (${formatUsdCompact(sbc)}) หักออกแล้วติดลบ ${formatUsdCompact(
+              sbcAdjustedFcf
+            )}`
+          : null,
+        fcfInvalidForRisk && !sbcDistortedFcf
+          ? 'กระแสเงินสดอิสระ (FCF) ติดลบ ไม่สามารถยึด MoS จาก DCF ได้'
+          : null,
+        !isDepositFinancial && debtToAsset !== null
           ? debtSafe
             ? `หนี้/สินทรัพย์ ${formatPercent(debtToAsset)} (<50%)`
             : `หนี้/สินทรัพย์สูง ${formatPercent(debtToAsset)} (≥50%)`
           : null,
-        !fcfInvalidForRisk && currentMarginOfSafetyPct !== null
+        !fcfInvalidForRisk && !isDepositFinancial && currentMarginOfSafetyPct !== null
           ? mosSafe
             ? `MoS ${formatPercent(currentMarginOfSafetyPct)} (ผ่านเป้า ${mosPct}%)`
             : `MoS ${formatPercent(currentMarginOfSafetyPct)} (ต่ำกว่าเป้า ${mosPct}%)`
-          : !fcfInvalidForRisk
+          : !fcfInvalidForRisk && !isDepositFinancial
           ? 'คำนวณ MoS ไม่ได้'
           : null,
       ]
@@ -272,23 +314,44 @@ export function calculateValuation(
   }
 
   const riskSummaryBullets: string[] = [];
-  if (currentMarginOfSafetyPct === null) {
-    riskSummaryBullets.push('ไม่สามารถประเมินมูลค่า DCF เป็นบวกได้');
-  } else if (currentMarginOfSafetyPct < 0) {
+  if (isDepositFinancial) {
     riskSummaryBullets.push(
-      `ราคาตลาดแพงกว่ามูลค่า DCF ${formatPercent(Math.abs(currentMarginOfSafetyPct))} (ไม่มีส่วนลดปลอดภัย)`
-    );
-  } else if (currentMarginOfSafetyPct < mosPct) {
-    riskSummaryBullets.push(
-      `MoS ปัจจุบัน ${formatPercent(currentMarginOfSafetyPct)} ยังแคบกว่าเป้าที่คุณตั้ง (${mosPct}%)`
-    );
-  } else {
-    riskSummaryBullets.push(
-      `มีส่วนลดปลอดภัย ${formatPercent(currentMarginOfSafetyPct)} ผ่านเกณฑ์ที่คุณตั้ง (${mosPct}%)`
+      `หุ้นกลุ่มการเงินที่ถือเงินสำรอง/เงินฝากลูกค้า (หนี้สินรวม ${formatPercent(
+        financials.liabilitiesToAssetPct
+      )} ของสินทรัพย์)`
     );
   }
+  if (sbcDistortedFcf) {
+    riskSummaryBullets.push(
+      `FCF (${formatUsdCompact(fcf)}) ถูกดันด้วย SBC (${formatUsdCompact(
+        sbc
+      )}) หักแล้วเหลือ ${formatUsdCompact(sbcAdjustedFcf)}`
+    );
+  }
+  if (latestAnnualLoss) {
+    riskSummaryBullets.push(
+      `งบปีล่าสุด (${latestAnnual.year}) ยังขาดทุนสุทธิ ${formatUsdCompact(latestAnnual.netIncome)}`
+    );
+  }
+  if (!isDepositFinancial && !sbcDistortedFcf) {
+    if (currentMarginOfSafetyPct === null) {
+      riskSummaryBullets.push('ไม่สามารถประเมินมูลค่า DCF เป็นบวกได้');
+    } else if (currentMarginOfSafetyPct < 0) {
+      riskSummaryBullets.push(
+        `ราคาตลาดแพงกว่ามูลค่า DCF ${formatPercent(Math.abs(currentMarginOfSafetyPct))} (ไม่มีส่วนลดปลอดภัย)`
+      );
+    } else if (currentMarginOfSafetyPct < mosPct) {
+      riskSummaryBullets.push(
+        `MoS ปัจจุบัน ${formatPercent(currentMarginOfSafetyPct)} ยังแคบกว่าเป้าที่คุณตั้ง (${mosPct}%)`
+      );
+    } else {
+      riskSummaryBullets.push(
+        `มีส่วนลดปลอดภัย ${formatPercent(currentMarginOfSafetyPct)} ผ่านเกณฑ์ที่คุณตั้ง (${mosPct}%)`
+      );
+    }
+  }
 
-  if (debtToAsset !== null && debtToAsset >= 50) {
+  if (!isDepositFinancial && debtToAsset !== null && debtToAsset >= 50) {
     riskSummaryBullets.push(`หนี้สินต่อสินทรัพย์สูง ${formatPercent(debtToAsset)} (เกินเกณฑ์ 50%)`);
   }
   if (financials.totalCash !== null && financials.totalDebt !== null && financials.totalDebt > financials.totalCash) {
@@ -296,7 +359,7 @@ export function calculateValuation(
       `หนี้รวม ${formatUsdCompact(financials.totalDebt)} มากกว่าเงินสดในมือ ${formatUsdCompact(financials.totalCash)}`
     );
   }
-  if (!cashPassed) {
+  if (!cashPassed && !sbcDistortedFcf) {
     riskSummaryBullets.push('กระแสเงินสดอิสระ (FCF) ยังไม่เป็นบวก');
   }
 
@@ -305,8 +368,26 @@ export function calculateValuation(
   if (basis === 'UNAVAILABLE' || intrinsicValuePerShare === null) {
     dcfUnusableReasons.push('ไม่สามารถคำนวณมูลค่า DCF เชิงบวกได้');
   }
-  if (!cashPassed && params.dcfBasisMode === 'fcf') {
+  if (isDepositFinancial) {
+    dcfUnusableReasons.push(
+      `หุ้นกลุ่มการเงินที่ถือเงินฝาก/เงินสำรองลูกค้า (หนี้สินรวม ${formatPercent(
+        financials.liabilitiesToAssetPct
+      )} ของสินทรัพย์) สูตร FCF DCF แบบบริษัททั่วไปใช้ไม่ได้ (ควรประเมินด้วย P/B และ ROE)`
+    );
+  }
+  if (sbcDistortedFcf) {
+    dcfUnusableReasons.push(
+      `FCF (${formatUsdCompact(fcf)}) เป็นบวกจากค่าตอบแทนหุ้นพนักงาน SBC (${formatUsdCompact(
+        sbc
+      )}) — หัก SBC แล้วติดลบ ${formatUsdCompact(sbcAdjustedFcf)}`
+    );
+  } else if (!cashPassed && params.dcfBasisMode === 'fcf') {
     dcfUnusableReasons.push(`FCF ติดลบ (${formatUsdCompact(fcf)}) ไม่เหมาะใช้ประเมิน Owner Earnings DCF`);
+  }
+  if (latestAnnualLoss && (sbcDistortedFcf || isDepositFinancial || verdictType === 'AVOID')) {
+    dcfUnusableReasons.push(
+      `งบปีล่าสุด (${latestAnnual.year}) ขาดทุนสุทธิ ${formatUsdCompact(latestAnnual.netIncome)}`
+    );
   }
   if (verdictType === 'AVOID') {
     const failedLabels = checklist

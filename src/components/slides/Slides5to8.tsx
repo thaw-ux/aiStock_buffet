@@ -317,6 +317,23 @@ export const Slide06Ratios: React.FC<Slide5to8Props> = ({ stock }) => {
             <>
               เงินสดอิสระไหลเข้ากระเป๋าจริง <strong className="mono">{formatUsdCompact(fcf)}</strong>{' '}
               ต่อปี หลังหักเงินลงทุนขยายกิจการแล้ว
+              {financials.stockBasedCompensation !== null &&
+                financials.stockBasedCompensation > 0 &&
+                fcf !== null &&
+                financials.stockBasedCompensation >= fcf * 0.35 && (
+                  <div
+                    style={{
+                      marginTop: 5,
+                      color: (financials.sbcAdjustedFcf ?? 0) <= 0 ? '#b8412b' : '#99570c',
+                      fontWeight: 700,
+                    }}
+                  >
+                    ⚠ ระวัง SBC: บริษัทจ่ายค่าตอบแทนเป็นหุ้นให้พนักงาน (SBC){' '}
+                    <span className="mono">{formatUsdCompact(financials.stockBasedCompensation)}</span>{' '}
+                    → หัก SBC แล้วเหลือกระแสเงินสดแท้จริง{' '}
+                    <span className="mono">{formatUsdCompact(financials.sbcAdjustedFcf)}</span>
+                  </div>
+                )}
             </>
           ) : (
             <>
@@ -379,15 +396,26 @@ export const Slide06Ratios: React.FC<Slide5to8Props> = ({ stock }) => {
 
         <div className="plain-thai-box">
           <div className="plain-thai-label">แปลเป็นภาษาคน:</div>
-          หนี้คิดเป็น <strong className="mono">{formatPercent(dta)}</strong> ของสินทรัพย์ทั้งหมด
+          หนี้การเงินคิดเป็น <strong className="mono">{formatPercent(dta)}</strong> ของสินทรัพย์ทั้งหมด
           {cash !== null && debt !== null && (
             <>
               {' '}
               • เงินสด <strong className="mono">{formatUsdCompact(cash)}</strong>{' '}
-              {cash >= debt ? 'มากกว่า' : 'น้อยกว่า'}หนี้สินรวม{' '}
+              {cash >= debt ? 'มากกว่า' : 'น้อยกว่า'}หนี้การเงิน{' '}
               <strong className="mono">{formatUsdCompact(debt)}</strong>
             </>
           )}
+          {stock.meta.sector === 'Financial Services' &&
+            financials.liabilitiesToAssetPct !== null &&
+            financials.liabilitiesToAssetPct >= 80 && (
+              <div style={{ marginTop: 5, color: '#b8412b', fontWeight: 700 }}>
+                ⚠ หุ้นกลุ่มการเงิน (Financial Services): มีหนี้สินรวม/ภาระเงินสำรองลูกค้าสูงถึง{' '}
+                <span className="mono">{formatPercent(financials.liabilitiesToAssetPct)}</span> ของสินทรัพย์ (
+                <span className="mono">{formatUsdCompact(financials.totalLiabilities)}</span> จาก{' '}
+                <span className="mono">{formatUsdCompact(financials.totalAssets)}</span>) —
+                ไม่ควรดูตัวเลขหนี้การเงิน 0% เพียงอย่างเดียว
+              </div>
+            )}
         </div>
       </div>
     </section>

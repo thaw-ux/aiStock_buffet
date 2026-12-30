@@ -57,12 +57,16 @@ export interface StockFinancials {
   freeCashFlow: number | null;
   freeCashFlow3YAvg: number | null;
   capexLatest: number | null;
+  stockBasedCompensation: number | null;
+  sbcAdjustedFcf: number | null;
   netIncomeTtm: number | null;
   operatingCashFlow: number | null;
   totalCash: number | null;
   totalDebt: number | null;
   totalAssets: number | null;
+  totalLiabilities: number | null;
   debtToAssetPct: number | null;
+  liabilitiesToAssetPct: number | null;
   peRatio: number | null;
   forwardPe: number | null;
   dividendYieldPct: number | null;
