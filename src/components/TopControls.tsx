@@ -293,18 +293,39 @@ export const TopControls: React.FC<TopControlsProps> = ({
           </div>
 
           <div className="mos-live-readout">
-            {valuation && valuation.safePriceTarget !== null && (
-              <span className="mos-safe-badge">
-                ราคาปลอดภัย ({params.marginOfSafetyPct}%):{' '}
-                <strong className="mono" style={{ color: '#2c6b47' }}>
-                  {formatPrice(valuation.safePriceTarget)}
-                </strong>
-                {currentPrice !== null && (
-                  <span style={{ color: '#84786b', marginLeft: 6 }}>
-                    (ตลาด <span className="mono">{formatPrice(currentPrice)}</span>)
+            {valuation && (
+              valuation.dcfUnusable ? (
+                <span
+                  className="mos-safe-badge"
+                  style={{
+                    background: '#f8e7e2',
+                    borderColor: '#b8412b',
+                    color: '#b8412b',
+                  }}
+                >
+                  ราคาปลอดภัย ({params.marginOfSafetyPct}%):{' '}
+                  <strong>ใช้ไม่ได้ (ไม่ผ่านเกณฑ์)</strong>
+                  {currentPrice !== null && (
+                    <span style={{ color: '#7a2b1d', marginLeft: 6 }}>
+                      (ตลาด <span className="mono">{formatPrice(currentPrice)}</span>)
+                    </span>
+                  )}
+                </span>
+              ) : (
+                valuation.safePriceTarget !== null && (
+                  <span className="mos-safe-badge">
+                    ราคาปลอดภัย ({params.marginOfSafetyPct}%):{' '}
+                    <strong className="mono" style={{ color: '#2c6b47' }}>
+                      {formatPrice(valuation.safePriceTarget)}
+                    </strong>
+                    {currentPrice !== null && (
+                      <span style={{ color: '#84786b', marginLeft: 6 }}>
+                        (ตลาด <span className="mono">{formatPrice(currentPrice)}</span>)
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
+                )
+              )
             )}
             <button
               type="button"

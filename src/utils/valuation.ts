@@ -182,7 +182,9 @@ export function calculateValuation(
   const debtToAsset = financials.debtToAssetPct;
   const debtSafe = debtToAsset !== null ? debtToAsset < 50 : true;
   const mosSafe = currentMarginOfSafetyPct !== null && currentMarginOfSafetyPct >= mosPct;
-  const riskPassed = debtSafe && mosSafe;
+  // Do NOT allow RISK to pass if FCF is negative/missing in default FCF mode or DCF is unavailable
+  const fcfInvalidForRisk = params.dcfBasisMode === 'fcf' && !cashPassed;
+  const riskPassed = debtSafe && mosSafe && !fcfInvalidForRisk && basis !== 'UNAVAILABLE';
 
   const checklist: ChecklistItem[] = [
     {
@@ -216,22 +218,26 @@ export function calculateValuation(
     {
       key: 'RISK',
       label: 'RISK',
-      shortValue:
-        debtToAsset !== null
-          ? `หนี้ ${formatPercent(debtToAsset)}`
-          : `MoS ${formatPercent(currentMarginOfSafetyPct)}`,
+      shortValue: fcfInvalidForRisk
+        ? 'FCF ติดลบ (ใช้ไม่ได้)'
+        : debtToAsset !== null
+        ? `หนี้ ${formatPercent(debtToAsset)}`
+        : `MoS ${formatPercent(currentMarginOfSafetyPct)}`,
       passed: riskPassed,
       detail: [
+        fcfInvalidForRisk ? 'กระแสเงินสดอิสระ (FCF) ติดลบ ไม่สามารถยึด MoS จาก DCF ได้' : null,
         debtToAsset !== null
           ? debtSafe
             ? `หนี้/สินทรัพย์ ${formatPercent(debtToAsset)} (<50%)`
             : `หนี้/สินทรัพย์สูง ${formatPercent(debtToAsset)} (≥50%)`
           : null,
-        currentMarginOfSafetyPct !== null
+        !fcfInvalidForRisk && currentMarginOfSafetyPct !== null
           ? mosSafe
             ? `MoS ${formatPercent(currentMarginOfSafetyPct)} (ผ่านเป้า ${mosPct}%)`
             : `MoS ${formatPercent(currentMarginOfSafetyPct)} (ต่ำกว่าเป้า ${mosPct}%)`
-          : 'คำนวณ MoS ไม่ได้',
+          : !fcfInvalidForRisk
+          ? 'คำนวณ MoS ไม่ได้'
+          : null,
       ]
         .filter(Boolean)
         .join(' • '),
@@ -294,11 +300,30 @@ export function calculateValuation(
     riskSummaryBullets.push('กระแสเงินสดอิสระ (FCF) ยังไม่เป็นบวก');
   }
 
+  // Determine whether the DCF & Safe Zone values should be flagged RED as "ใช้ไม่ได้" (unusable)
+  const dcfUnusableReasons: string[] = [];
+  if (basis === 'UNAVAILABLE' || intrinsicValuePerShare === null) {
+    dcfUnusableReasons.push('ไม่สามารถคำนวณมูลค่า DCF เชิงบวกได้');
+  }
+  if (!cashPassed && params.dcfBasisMode === 'fcf') {
+    dcfUnusableReasons.push(`FCF ติดลบ (${formatUsdCompact(fcf)}) ไม่เหมาะใช้ประเมิน Owner Earnings DCF`);
+  }
+  if (verdictType === 'AVOID') {
+    const failedLabels = checklist
+      .filter((c) => !c.passed)
+      .map((c) => c.label)
+      .join(', ');
+    dcfUnusableReasons.push(`ไม่ผ่านเกณฑ์บัฟเฟตต์หลายข้อ (${failedLabels})`);
+  }
+  const dcfUnusable = dcfUnusableReasons.length > 0;
+
   return {
     basis,
     baseCashFlow,
     warning,
     capexNote,
+    dcfUnusable,
+    dcfUnusableReasons,
     projectedCashFlows,
     pvCashFlows,
     terminalValue,

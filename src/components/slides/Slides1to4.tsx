@@ -123,9 +123,20 @@ export const Slide01Overview: React.FC<SlideProps> = ({ stock, valuation, qualit
         <div className="s01-dcf-strip">
           <span>
             ตลาด <span className="mono">{formatPrice(price.current)}</span> vs มูลค่า DCF{' '}
-            <span className="mono" style={{ color: '#2c6b47' }}>
-              {formatPrice(valuation.intrinsicValuePerShare)}
-            </span>
+            {valuation.dcfUnusable ? (
+              <span style={{ color: '#b8412b', fontWeight: 700 }}>
+                ใช้ไม่ได้{' '}
+                {valuation.intrinsicValuePerShare !== null && (
+                  <span className="mono" style={{ fontSize: 12, fontWeight: 500 }}>
+                    (อ้างอิง {formatPrice(valuation.intrinsicValuePerShare)})
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="mono" style={{ color: '#2c6b47' }}>
+                {formatPrice(valuation.intrinsicValuePerShare)}
+              </span>
+            )}
           </span>
           <span>
             มูลค่าตลาด (Market Cap): <span className="mono">{formatUsdCompact(price.marketCap)}</span>

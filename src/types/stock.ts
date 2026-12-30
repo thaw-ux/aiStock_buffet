@@ -113,6 +113,8 @@ export interface ValuationResult {
   baseCashFlow: number | null;
   warning: string | null;
   capexNote: string | null;
+  dcfUnusable: boolean;
+  dcfUnusableReasons: string[];
   projectedCashFlows: Array<{ year: number; cf: number; pv: number }>;
   pvCashFlows: number;
   terminalValue: number;

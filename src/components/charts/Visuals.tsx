@@ -395,11 +395,12 @@ export const RevenueNetIncomeChart: React.FC<{
 export const BalanceScaleSvg: React.FC<{
   dcfPrice: number | null;
   marketPrice: number;
-}> = ({ dcfPrice, marketPrice }) => {
+  unusable?: boolean;
+}> = ({ dcfPrice, marketPrice, unusable = false }) => {
   // Negative angle => left side (DCF) drops heavier (undervalued, like video!)
   // Positive angle => right side (Market Price) drops heavier (overvalued!)
   let angle = 0;
-  if (dcfPrice !== null && dcfPrice > 0 && marketPrice > 0) {
+  if (!unusable && dcfPrice !== null && dcfPrice > 0 && marketPrice > 0) {
     const ratioDiff = (marketPrice - dcfPrice) / Math.max(dcfPrice, marketPrice);
     angle = clamp(ratioDiff * 24, -12, 12);
   }
@@ -449,8 +450,8 @@ export const BalanceScaleSvg: React.FC<{
           width="160"
           height="68"
           rx="5"
-          fill="#eaf3ed"
-          stroke="#2c6b47"
+          fill={unusable ? '#f8e7e2' : '#eaf3ed'}
+          stroke={unusable ? '#b8412b' : '#2c6b47'}
           strokeWidth="2.2"
         />
         <text
@@ -459,21 +460,21 @@ export const BalanceScaleSvg: React.FC<{
           textAnchor="middle"
           fontSize="14"
           fontWeight="700"
-          fill="#2c6b47"
+          fill={unusable ? '#b8412b' : '#2c6b47'}
           fontFamily="IBM Plex Sans Thai, sans-serif"
         >
-          มูลค่าจริง DCF
+          {unusable ? 'มูลค่า DCF (ใช้ไม่ได้)' : 'มูลค่าจริง DCF'}
         </text>
         <text
           x={leftHookX}
           y={leftHookY + panDrop + 47}
           textAnchor="middle"
-          fontSize="24"
+          fontSize={unusable ? '20' : '24'}
           fontWeight="700"
-          fill="#1f1b18"
-          fontFamily="IBM Plex Mono, monospace"
+          fill={unusable ? '#b8412b' : '#1f1b18'}
+          fontFamily={unusable ? 'IBM Plex Sans Thai, sans-serif' : 'IBM Plex Mono, monospace'}
         >
-          {formatPrice(dcfPrice)}
+          {unusable ? 'ใช้ไม่ได้' : formatPrice(dcfPrice)}
         </text>
       </g>
 
@@ -525,7 +526,37 @@ export const PriceMapSvg: React.FC<{
   deepSupportPrice: number | null;
   mosPct: number;
   deepMosPct: number;
-}> = ({ marketPrice, dcfPrice, safePrice, deepSupportPrice, mosPct, deepMosPct }) => {
+  unusable?: boolean;
+}> = ({ marketPrice, dcfPrice, safePrice, deepSupportPrice, mosPct, deepMosPct, unusable = false }) => {
+  if (unusable) {
+    return (
+      <div
+        style={{
+          background: '#f8e7e2',
+          border: '1.8px solid #b8412b',
+          color: '#b8412b',
+          padding: '14px 16px',
+          textAlign: 'center',
+          fontSize: '13.5px',
+          fontWeight: 700,
+        }}
+      >
+        <div>✕ แผนที่โซนปลอดภัยใช้ไม่ได้ — หุ้นนี้ไม่ผ่านเกณฑ์พื้นฐาน/FCF ติดลบ ไม่ควรยึดค่า DCF นี้เข้าซื้อ</div>
+        {dcfPrice !== null && safePrice !== null && deepSupportPrice !== null && (
+          <div style={{ fontSize: '12px', fontWeight: 500, color: '#7a2b1d', marginTop: 6 }}>
+            (ค่าคำนวณทางทฤษฎีสำหรับอ้างอิงเท่านั้น: ตลาด{' '}
+            <span className="mono">{formatPrice(marketPrice)}</span> • DCF{' '}
+            <span className="mono">{formatPrice(dcfPrice)}</span> • โซนคำนวณ{' '}
+            <span className="mono">
+              {formatPrice(deepSupportPrice)}–{formatPrice(safePrice)}
+            </span>
+            )
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (dcfPrice === null || safePrice === null || deepSupportPrice === null) {
     return (
       <div style={{ textAlign: 'center', fontSize: '13px', color: '#84786b', padding: '12px 0' }}>

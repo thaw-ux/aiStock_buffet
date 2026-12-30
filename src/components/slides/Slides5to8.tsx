@@ -494,14 +494,29 @@ export const Slide07Valuation: React.FC<Slide5to8Props> = ({
         </div>
       )}
 
-      {valuation.warning && (
+      {valuation.dcfUnusable && (
+        <div className="unusable-banner">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>ค่า DCF นี้ใช้ไม่ได้:</strong> {valuation.dcfUnusableReasons.join(' • ')}
+            {valuation.intrinsicValuePerShare !== null && (
+              <div style={{ fontSize: 12, fontWeight: 500, marginTop: 3 }}>
+                (ตัวเลขคำนวณทางคณิตศาสตร์จากฐานสำรองอยู่ที่{' '}
+                <span className="mono">{formatPrice(valuation.intrinsicValuePerShare)}</span> — ไม่ควรใช้ตัดสินใจซื้อ)
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {valuation.warning && !valuation.dcfUnusable && (
         <div className="warning-box">
           <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>{valuation.warning}</span>
         </div>
       )}
 
-      {valuation.capexNote && (
+      {valuation.capexNote && !valuation.dcfUnusable && (
         <div
           style={{
             background: '#e7eef4',
@@ -517,19 +532,47 @@ export const Slide07Valuation: React.FC<Slide5to8Props> = ({
       )}
 
       {/* Margin of Safety Callout & Gauge */}
-      <div className="mos-callout-card">
+      <div
+        className="mos-callout-card"
+        style={
+          valuation.dcfUnusable
+            ? { background: '#f8e7e2', borderColor: '#b8412b' }
+            : undefined
+        }
+      >
         <div className="mos-callout-top">
-          <span className="mos-callout-title">ส่วนลดปลอดภัย (Margin of Safety)</span>
+          <span className="mos-callout-title" style={valuation.dcfUnusable ? { color: '#b8412b' } : undefined}>
+            ส่วนลดปลอดภัย (Margin of Safety)
+          </span>
           <span
             className="mos-callout-pct"
-            style={{ color: isSafe ? '#2c6b47' : mos !== null && mos > 0 ? '#c2781f' : '#b8412b' }}
+            style={{
+              color: valuation.dcfUnusable
+                ? '#b8412b'
+                : isSafe
+                ? '#2c6b47'
+                : mos !== null && mos > 0
+                ? '#c2781f'
+                : '#b8412b',
+            }}
           >
-            {mos !== null ? formatPercent(mos) : 'N/A'}
+            {valuation.dcfUnusable ? 'ใช้ไม่ได้' : mos !== null ? formatPercent(mos) : 'N/A'}
           </span>
         </div>
 
-        <div className="mos-callout-sub">
-          {valuation.intrinsicValuePerShare !== null ? (
+        <div className="mos-callout-sub" style={valuation.dcfUnusable ? { color: '#7a2b1d' } : undefined}>
+          {valuation.dcfUnusable ? (
+            <>
+              ไม่ผ่านเกณฑ์พื้นฐาน/FCF ติดลบ — ห้ามยึดส่วนลดปลอดภัยจากค่า DCF นี้
+              {valuation.intrinsicValuePerShare !== null && (
+                <span>
+                  {' '}
+                  (ค่าคำนวณอ้างอิง <span className="mono">{formatPrice(valuation.intrinsicValuePerShare)}</span> เทียบตลาด{' '}
+                  <span className="mono">{formatPrice(stock.price.current)}</span>)
+                </span>
+              )}
+            </>
+          ) : valuation.intrinsicValuePerShare !== null ? (
             <>
               จ่าย <strong className="mono">{formatPrice(stock.price.current)}</strong> → ได้มูลค่าประเมิน{' '}
               <strong className="mono">{formatPrice(valuation.intrinsicValuePerShare)}</strong>{' '}
@@ -547,62 +590,68 @@ export const Slide07Valuation: React.FC<Slide5to8Props> = ({
           )}
         </div>
 
-        <div className="mos-gauge-wrap">
-          {/* Target zone label above (edge-safe on narrow mobile screens) */}
-          <div
-            style={{
-              position: 'absolute',
-              left: targetStart > 55 ? 'auto' : `${targetStart}%`,
-              right: targetStart > 55 ? 0 : 'auto',
-              top: 2,
-              fontSize: 11.5,
-              fontWeight: 700,
-              color: '#2c6b47',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            โซนปลอดภัย ({targetMos}%+)
-          </div>
-
-          <div className="mos-gauge-bar">
-            <div
-              className="mos-gauge-target-zone"
-              style={{
-                left: `${targetStart}%`,
-                width: `${Math.max(4, targetEnd - targetStart)}%`,
-              }}
-            />
-            {mos !== null && (
-              <div
-                className={`mos-gauge-marker ${isSafe ? 'safe' : ''}`}
-                style={{ left: `${currentPos}%` }}
-                title={`MoS ปัจจุบัน ${mos.toFixed(1)}%`}
-              />
-            )}
-          </div>
-
-          {mos !== null && (
+        {!valuation.dcfUnusable && (
+          <div className="mos-gauge-wrap">
+            {/* Target zone label above (edge-safe on narrow mobile screens) */}
             <div
               style={{
                 position: 'absolute',
-                left: currentPos < 18 ? 0 : currentPos > 82 ? 'auto' : `${currentPos}%`,
-                right: currentPos > 82 ? 0 : 'auto',
-                bottom: 2,
-                transform: currentPos < 18 || currentPos > 82 ? 'none' : 'translateX(-50%)',
-                fontSize: 12,
+                left: targetStart > 55 ? 'auto' : `${targetStart}%`,
+                right: targetStart > 55 ? 0 : 'auto',
+                top: 2,
+                fontSize: 11.5,
                 fontWeight: 700,
-                color: isSafe ? '#2c6b47' : '#b8412b',
+                color: '#2c6b47',
                 whiteSpace: 'nowrap',
               }}
             >
-              ตอนนี้ {mos.toFixed(1)}%
+              โซนปลอดภัย ({targetMos}%+)
             </div>
-          )}
-        </div>
+
+            <div className="mos-gauge-bar">
+              <div
+                className="mos-gauge-target-zone"
+                style={{
+                  left: `${targetStart}%`,
+                  width: `${Math.max(4, targetEnd - targetStart)}%`,
+                }}
+              />
+              {mos !== null && (
+                <div
+                  className={`mos-gauge-marker ${isSafe ? 'safe' : ''}`}
+                  style={{ left: `${currentPos}%` }}
+                  title={`MoS ปัจจุบัน ${mos.toFixed(1)}%`}
+                />
+              )}
+            </div>
+
+            {mos !== null && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: currentPos < 18 ? 0 : currentPos > 82 ? 'auto' : `${currentPos}%`,
+                  right: currentPos > 82 ? 0 : 'auto',
+                  bottom: 2,
+                  transform: currentPos < 18 || currentPos > 82 ? 'none' : 'translateX(-50%)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: isSafe ? '#2c6b47' : '#b8412b',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                ตอนนี้ {mos.toFixed(1)}%
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Dynamic Balance Scale */}
-      <BalanceScaleSvg dcfPrice={valuation.intrinsicValuePerShare} marketPrice={stock.price.current} />
+      <BalanceScaleSvg
+        dcfPrice={valuation.intrinsicValuePerShare}
+        marketPrice={stock.price.current}
+        unusable={valuation.dcfUnusable}
+      />
     </section>
   );
 };
@@ -632,21 +681,34 @@ export const Slide08Verdict: React.FC<Slide5to8Props> = ({
 
       {/* 4-point Scorecard */}
       <div className="checklist-grid">
-        {valuation.checklist.map((item) => (
-          <div key={item.key} className={`check-tile ${item.passed ? 'pass' : 'fail'}`} title={item.detail}>
-            <div className="check-tile-head">
-              {item.passed ? '✓' : '!'} {item.label}
+        {valuation.checklist.map((item) => {
+          const isRedFail = !item.passed && (valuation.dcfUnusable || item.key === 'CASH');
+          return (
+            <div
+              key={item.key}
+              className={`check-tile ${item.passed ? 'pass' : isRedFail ? 'fail-critical' : 'fail'}`}
+              title={item.detail}
+            >
+              <div className="check-tile-head">
+                {item.passed ? '✓' : isRedFail ? '✕' : '!'} {item.label}
+              </div>
+              <div className="check-tile-val">{item.shortValue}</div>
             </div>
-            <div className="check-tile-val">{item.shortValue}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Risk summary bar */}
-      <div className={`risk-strip ${isRiskPassed ? 'safe' : ''}`}>
-        {isRiskPassed ? '✓ RISK ผ่านเกณฑ์: ' : '! RISK: '}
-        {valuation.riskSummaryBullets.join(' • ')}
-        {qualitative.source === 'gemini' && qualitative.riskTagline ? ` • ${qualitative.riskTagline}` : ''}
+      {/* Risk / Unusable summary bar */}
+      <div className={`risk-strip ${isRiskPassed && !valuation.dcfUnusable ? 'safe' : ''}`}>
+        {valuation.dcfUnusable ? (
+          <>✕ ค่า DCF ใช้ไม่ได้: {valuation.dcfUnusableReasons.join(' • ')}</>
+        ) : (
+          <>
+            {isRiskPassed ? '✓ RISK ผ่านเกณฑ์: ' : '! RISK: '}
+            {valuation.riskSummaryBullets.join(' • ')}
+            {qualitative.source === 'gemini' && qualitative.riskTagline ? ` • ${qualitative.riskTagline}` : ''}
+          </>
+        )}
       </div>
 
       {/* Verdict Stamp + DCF/Market/Safe Zone Summary */}
@@ -660,9 +722,20 @@ export const Slide08Verdict: React.FC<Slide5to8Props> = ({
         <div className="verdict-table">
           <div className="verdict-table-row">
             <span>มูลค่าจริง DCF</span>
-            <strong className="mono" style={{ fontSize: 18 }}>
-              {formatPrice(valuation.intrinsicValuePerShare)}
-            </strong>
+            {valuation.dcfUnusable ? (
+              <div style={{ textAlign: 'right' }}>
+                <strong style={{ fontSize: 17, color: '#b8412b' }}>ใช้ไม่ได้ (ไม่ผ่านเกณฑ์)</strong>
+                {valuation.intrinsicValuePerShare !== null && (
+                  <div className="mono" style={{ fontSize: 11.5, color: '#84786b' }}>
+                    ค่าคำนวณอ้างอิง {formatPrice(valuation.intrinsicValuePerShare)}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <strong className="mono" style={{ fontSize: 18 }}>
+                {formatPrice(valuation.intrinsicValuePerShare)}
+              </strong>
+            )}
           </div>
           <div className="verdict-table-row">
             <span>ราคาตลาดวันนี้</span>
@@ -674,11 +747,15 @@ export const Slide08Verdict: React.FC<Slide5to8Props> = ({
             <span>
               โซนปลอดภัย (MoS {params.marginOfSafetyPct}%–{valuation.deepMosPct}%)
             </span>
-            <strong className="mono" style={{ fontSize: 17, color: '#2c6b47' }}>
-              {valuation.deepSupportPrice !== null && valuation.safePriceTarget !== null
-                ? `${formatPrice(valuation.deepSupportPrice)} – ${formatPrice(valuation.safePriceTarget)}`
-                : 'N/A'}
-            </strong>
+            {valuation.dcfUnusable ? (
+              <strong style={{ fontSize: 16, color: '#b8412b' }}>ใช้ไม่ได้</strong>
+            ) : (
+              <strong className="mono" style={{ fontSize: 17, color: '#2c6b47' }}>
+                {valuation.deepSupportPrice !== null && valuation.safePriceTarget !== null
+                  ? `${formatPrice(valuation.deepSupportPrice)} – ${formatPrice(valuation.safePriceTarget)}`
+                  : 'N/A'}
+              </strong>
+            )}
           </div>
         </div>
       </div>
@@ -695,36 +772,39 @@ export const Slide08Verdict: React.FC<Slide5to8Props> = ({
           deepSupportPrice={valuation.deepSupportPrice}
           mosPct={params.marginOfSafetyPct}
           deepMosPct={valuation.deepMosPct}
+          unusable={valuation.dcfUnusable}
         />
 
-        {valuation.midSupportPrice !== null && valuation.deepSupportPrice !== null && (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: 18,
-              flexWrap: 'wrap',
-              fontSize: 12.5,
-              color: '#5c5248',
-              marginTop: 8,
-              paddingTop: 8,
-              borderTop: '1px dashed #d9cebc',
-            }}
-          >
-            <span>
-              แนวรับกลางอ้างอิง:{' '}
-              <strong className="mono" style={{ color: '#1f1b18' }}>
-                {formatPrice(valuation.midSupportPrice)}
-              </strong>
-            </span>
-            <span>
-              แนวรับลึก (MoS {valuation.deepMosPct}%):{' '}
-              <strong className="mono" style={{ color: '#2c6b47' }}>
-                {formatPrice(valuation.deepSupportPrice)}
-              </strong>
-            </span>
-          </div>
-        )}
+        {!valuation.dcfUnusable &&
+          valuation.midSupportPrice !== null &&
+          valuation.deepSupportPrice !== null && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                gap: 18,
+                flexWrap: 'wrap',
+                fontSize: 12.5,
+                color: '#5c5248',
+                marginTop: 8,
+                paddingTop: 8,
+                borderTop: '1px dashed #d9cebc',
+              }}
+            >
+              <span>
+                แนวรับกลางอ้างอิง:{' '}
+                <strong className="mono" style={{ color: '#1f1b18' }}>
+                  {formatPrice(valuation.midSupportPrice)}
+                </strong>
+              </span>
+              <span>
+                แนวรับลึก (MoS {valuation.deepMosPct}%):{' '}
+                <strong className="mono" style={{ color: '#2c6b47' }}>
+                  {formatPrice(valuation.deepSupportPrice)}
+                </strong>
+              </span>
+            </div>
+          )}
       </div>
 
       {/* Checklist Detail Accordion-style breakdown */}

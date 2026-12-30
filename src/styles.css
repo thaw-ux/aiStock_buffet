@@ -1133,6 +1133,11 @@ body {
   background: var(--bg-soft-amber);
 }
 
+.check-tile.fail-critical {
+  border-color: var(--accent-red);
+  background: var(--bg-soft-red);
+}
+
 .check-tile-head {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1146,6 +1151,10 @@ body {
 
 .check-tile.fail .check-tile-head {
   color: var(--accent-amber);
+}
+
+.check-tile.fail-critical .check-tile-head {
+  color: var(--accent-red);
 }
 
 .check-tile-val {
@@ -1295,6 +1304,18 @@ body {
 .slide-dot.active {
   background: var(--ink-primary);
   color: #faf6ee;
+}
+
+.unusable-banner {
+  background: var(--bg-soft-red);
+  border: 2px solid var(--accent-red);
+  color: var(--accent-red);
+  padding: 12px 14px;
+  font-size: 13.5px;
+  margin-bottom: 14px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
 }
 
 /* --- Warning Banner --- */
